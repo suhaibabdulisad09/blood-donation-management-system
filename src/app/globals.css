@@ -34,3 +34,23 @@ pre { background: #111827; color: #e5e7eb; padding: 14px; border-radius: 12px; o
 .lang-toggle button { background: transparent; color: #fff; padding: 3px 9px; border-radius: 999px; font-size: 13px; opacity: .75; }
 .lang-toggle button.on { background: #fff; color: #991b1b; opacity: 1; }
 .lang-toggle span { opacity: .6; }
+
+/* Login page — entry point for unauthenticated visitors */
+.login-page { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px 48px; background: linear-gradient(160deg, #7f1d1d 0%, #991b1b 45%, #dc2626 100%); }
+.login-top { width: 100%; max-width: 460px; display: flex; justify-content: flex-end; margin-bottom: 14px; }
+.login-card { width: 100%; max-width: 460px; background: #fff; border-radius: 20px; padding: 34px 32px 28px; box-shadow: 0 24px 60px rgba(0,0,0,.35); text-align: center; }
+.login-logo { width: 72px; height: 72px; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; font-size: 38px; background: #fef2f2; border: 2px solid #fecaca; border-radius: 50%; }
+.login-card h1 { font-size: 24px; line-height: 1.25; margin: 0; color: #991b1b; }
+.login-sub { margin: 6px 0 0; color: #6b7280; font-size: 14px; }
+.login-card h2 { font-size: 18px; margin: 24px 0 4px; }
+.login-hint { margin: 0 0 18px; color: #6b7280; font-size: 13px; }
+.login-form { display: grid; gap: 14px; text-align: left; }
+.login-form label { font-size: 13px; font-weight: 600; display: grid; gap: 6px; }
+.login-form input { padding: 12px 14px; }
+.login-form button { width: 100%; padding: 13px; font-size: 15px; border-radius: 12px; }
+.login-form button:disabled { opacity: .6; cursor: wait; }
+.login-error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+.demo-box { margin-top: 22px; padding-top: 16px; border-top: 1px dashed #fecaca; font-size: 13px; color: #6b7280; }
+.demo-box p { margin: 0 0 10px; }
+.demo-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.demo-chips button { width: 100%; line-height: 1.35; }
