@@ -1,32 +1,32 @@
-# API Plan — Blood Donation Management System
+# API Reference — Blood Donation Management System
 
 Backend = Next.js API Routes. Database = PostgreSQL via Prisma.
+Authenticated requests send the logged-in user's `x-user-email` and
+`x-user-role` headers; the server verifies them against the database and
+scopes data per role (donors/hospitals only receive their own records).
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| POST | /api/auth/login | Demo login with seeded users (demo123) |
-| GET | /api/dashboard | Stock levels + counts (donors, appointments, requests, users) |
-| GET | /api/donors?q= | List/search donors |
-| POST | /api/donors | Register donor |
-| DELETE | /api/donors?id= | Delete donor |
-| GET | /api/appointments | List appointments |
+| GET | /api/auth/register | Whether first-time setup is required (no users yet) |
+| POST | /api/auth/register | Register; first account becomes ADMIN, later accounts are DONOR |
+| POST | /api/auth/login | Sign in (scrypt-hashed passwords) |
+| POST | /api/auth/reset | Request a password reset link (never changes the password directly) |
+| GET | /api/dashboard | Stock levels + role-scoped counts |
+| GET | /api/donors?q= | List/search donors (scoped) |
+| POST | /api/donors | Register donor (admin/staff) |
+| DELETE | /api/donors?id= | Delete donor (admin/staff) |
+| GET | /api/appointments | List appointments (scoped) |
 | POST | /api/appointments | Book appointment |
-| PATCH | /api/appointments | Change appointment status |
+| PATCH | /api/appointments | Change status (donor may cancel own) |
 | GET | /api/stock | Blood stock by type |
-| PATCH | /api/stock | Adjust stock { bloodType, delta } |
-| GET | /api/requests | List hospital requests |
+| PATCH | /api/stock | Adjust stock { bloodType, delta } (admin/staff) |
+| GET | /api/requests | List hospital requests (scoped) |
 | POST | /api/requests | Submit hospital request |
-| PATCH | /api/requests | Change status; FULFILLED deducts stock |
-| GET | /api/users | List users/roles |
-| POST | /api/users | Create user |
-| PATCH | /api/users | Change role / activate / deactivate |
+| PATCH | /api/requests | Change status; FULFILLED deducts stock (admin/staff) |
+| GET | /api/users | List users (admin) |
+| POST | /api/users | Create user with initial password (admin) |
+| PATCH | /api/users | Change role / activate / deactivate (admin) |
+| GET/PATCH | /api/profile | Own profile; password change requires current password |
 
-Roles: ADMIN (everything), STAFF (donors/appointments/stock),
-HOSPITAL (requests), DONOR (register + book).
-
-Test steps:
-1. Open /login, sign in as admin@demo.so / demo123 → dashboard shows stock.
-2. Register a donor → it appears in the donors table and search finds it.
-3. Book an appointment for that donor → status PENDING, change to CONFIRMED.
-4. Submit a hospital request for O+ → set FULFILLED → O+ stock decreases.
-5. Users page: create a user, deactivate it.
+Roles: ADMIN (everything), STAFF (donors/appointments/stock/requests),
+HOSPITAL (own requests), DONOR (own profile/appointments).

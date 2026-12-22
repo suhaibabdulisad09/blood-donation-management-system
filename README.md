@@ -3,9 +3,10 @@
 
 Web app for registering blood donors, booking appointments, tracking blood
 stock by type (A+ … O-), and handling hospital blood requests, with user
-roles: **Admin, Staff, Hospital, Donor**.
+roles: **Admin, Staff, Hospital, Donor**. English by default, with an
+EN | SO language switcher.
 
-## Stack (Frontend + Backend + Database)
+## Stack
 
 | Layer | Technology |
 |---|---|
@@ -16,84 +17,62 @@ roles: **Admin, Staff, Hospital, Donor**.
 | Hosting | GitHub (code) + Vercel (deploy) |
 
 Database tables: `users`, `donors`, `appointments`, `blood_stock`,
-`hospital_requests` (see the in-app **System Architecture** page).
+`hospital_requests`.
 
-> Note: if `DATABASE_URL` is not set yet, the app still runs with clearly
-> labelled sample (tusaale) data so it can be demonstrated. Connect a real
-> PostgreSQL database for real, saved data.
+A PostgreSQL database is required — the app does not run without one.
+Passwords are hashed with scrypt; there are no built-in accounts.
 
-## 1. Run locally on your laptop
+## First-time setup
 
-You need: Node.js 18+ and Git.
+1. Set `DATABASE_URL` (see below) and create the tables:
+   `npx prisma db push`
+2. Optionally initialize the blood-stock rows:
+   `npm run db:seed` (creates the 8 blood types at 0 units; the app also
+   creates them automatically on first load).
+3. Open the site and choose **Create an account**. Because no users exist
+   yet, the first account you create becomes the **administrator**.
+4. After that, public registration creates donor accounts. The admin
+   creates staff and hospital accounts (with an initial password) on the
+   **Users** page; each user can change their password on their Profile.
+
+Forgot-password requests do not change passwords directly: a reset link
+must be emailed to the account owner. Email sending is not configured, so
+users who forget their password should contact the administrator.
+
+## Run locally
+
+You need: Node.js 18+, Git, and a PostgreSQL database.
 
 ```bash
 npm install
 cp .env.example .env        # then edit .env and put your DATABASE_URL
-npx prisma migrate dev --name init
-npm run db:seed             # sample users/donors/stock
+npx prisma db push          # create tables
 npm run dev
 ```
 
-Open http://localhost:3000
+Open http://localhost:3000 and create the first administrator account.
 
-Demo logins (password for all: `demo123` — demo only, change for real use):
-`admin@demo.so`, `staff@demo.so`, `hospital@demo.so`, `donor@demo.so`
-
-### Local database option (Docker, like in class)
+### Local database option (Docker)
 
 ```bash
-docker run --name blood-postgres -e POSTGRES_PASSWORD=postgres \
+docker run --name blood-postgres -e POSTGRES_PASSWORD=choose-a-password \
   -e POSTGRES_DB=blood_donation -p 5432:5432 -d postgres
 ```
 
 Then in `.env`:
-`DATABASE_URL="postgresql://postgres:postgres@localhost:5432/blood_donation?schema=public"`
+`DATABASE_URL=postgresql://postgres:choose-a-password@localhost:5432/blood_donation`
 
-## 2. Push to GitHub
+## Deploy on Vercel
 
-1. On github.com: **New repository** → name it
-   `blood-donation-management-system` → Create (do not add README/.gitignore).
-2. In the project folder on your laptop:
-
-```bash
-git init
-git add .
-git commit -m "Blood Donation Management System"
-git branch -M main
-git remote add origin https://github.com/YOUR-USERNAME/blood-donation-management-system.git
-git push -u origin main
-```
-
-Every change after that: `git add .` → `git commit -m "..."` → `git push`.
-
-## 3. Database for Vercel (Neon / Vercel Postgres)
-
-Vercel cannot host the PostgreSQL database itself, so use a free hosted one:
-
-- **Neon** (neon.tech): create a project → copy the connection string.
-- Or **Vercel Postgres / Neon integration**: in your Vercel project →
-  Storage → Create Database.
-
-The connection string looks like:
-`postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require`
-
-Create the tables and sample data once, from your laptop:
-
-```bash
-# put the Neon connection string in .env as DATABASE_URL, then:
-npx prisma db push
-npm run db:seed
-```
-
-## 4. Deploy on Vercel
-
-1. On vercel.com: **Add New → Project → Import Git Repository** and select
-   `blood-donation-management-system`.
-2. Framework Preset: **Next.js** (auto-detected). Root Directory: `./`
-3. **Environment Variables**: add `DATABASE_URL` = your Neon/Vercel Postgres
-   connection string.
-4. Click **Deploy**. You get a live link like
-   `https://blood-donation-management-system.vercel.app`.
+1. Push the code to GitHub.
+2. On vercel.com: **Add New → Project → Import Git Repository** and select
+   the repository. Framework Preset: **Next.js**. Root Directory: `./`
+3. Add a PostgreSQL database (e.g. the Neon integration under Storage),
+   which sets `DATABASE_URL`, or add `DATABASE_URL` yourself under
+   Environment Variables.
+4. Click **Deploy**. The build runs `prisma db push`, so tables are
+   created/updated automatically.
+5. Open the live site and create the first administrator account.
 
 After that, every `git push` to GitHub makes Vercel redeploy automatically.
 
@@ -101,9 +80,9 @@ After that, every `git push` to GitHub makes Vercel redeploy automatically.
 
 ```
 prisma/schema.prisma     Database models (User, Donor, Appointment, BloodStock, HospitalRequest)
-prisma/seed.ts           Sample data
-src/app/                 Frontend pages (dashboard, donors, appointments, requests, users, architecture, login)
-src/app/api/             Backend API routes (auth/login, donors, appointments, stock, requests, users, dashboard)
-src/lib/prisma.ts        Prisma client
-API_PLAN.md              API planning notes
+prisma/seed.ts           Initializes blood-stock rows only
+src/app/                 Frontend pages (dashboard, donors, appointments, requests, users, profile, login)
+src/app/api/             Backend API routes (auth, donors, appointments, stock, requests, users, dashboard, profile)
+src/lib/                 Prisma client, identity verification, password hashing, translations
+API_PLAN.md              API reference
 ```
