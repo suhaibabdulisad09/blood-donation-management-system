@@ -30,7 +30,18 @@ const DEMO_ACCOUNTS = [
 ];
 
 async function api(path: string, options?: RequestInit) {
-  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+  // Send the logged-in identity so the API can scope data per user/role
+  // server-side (DONOR/HOSPITAL only ever receive their own records).
+  let identity: any = null;
+  try { identity = JSON.parse(localStorage.getItem("bdms-user") ?? "null"); } catch {}
+  const res = await fetch(path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(identity ? { "x-user-email": identity.email, "x-user-role": identity.role } : {}),
+      ...(options?.headers ?? {}),
+    },
+  });
   return res.json();
 }
 
@@ -49,9 +60,15 @@ export default function App({ tab }: { tab: string }) {
   function switchLang(l: Lang) { setLang(l); localStorage.setItem("bdms-lang", l); document.documentElement.lang = l; }
 
   async function load() {
+    if (!user) return;
+    // Fetch only what this role may see; the API also filters server-side.
+    const role = user.role;
     const [dash, donors, appts, reqs, users] = await Promise.all([
-      api("/api/dashboard"), api("/api/donors?q=" + encodeURIComponent(q)),
-      api("/api/appointments"), api("/api/requests"), api("/api/users"),
+      api("/api/dashboard"),
+      role === "HOSPITAL" ? Promise.resolve({ donors: [] }) : api("/api/donors?q=" + encodeURIComponent(q)),
+      role === "HOSPITAL" ? Promise.resolve({ appointments: [] }) : api("/api/appointments"),
+      role === "DONOR" ? Promise.resolve({ requests: [] }) : api("/api/requests"),
+      role === "ADMIN" ? api("/api/users") : Promise.resolve({ users: [] }),
     ]);
     setData({ dash, donors: donors.donors ?? [], appointments: appts.appointments ?? [], requests: reqs.requests ?? [], users: users.users ?? [] });
   }
@@ -189,11 +206,28 @@ export default function App({ tab }: { tab: string }) {
         {canView && tab === "dashboard" && (
           <>
             <h2>{t.dashboardTitle}</h2>
+            {(user.role === "DONOR" || user.role === "HOSPITAL") && (
+              <div className="banner">🔒 {t.yourDataOnly}</div>
+            )}
+            {user.role === "DONOR" && data.dash?.profile && (
+              <div className="card" style={{ marginBottom: 16 }}>
+                <h3>{t.myProfile}</h3>
+                <p style={{ fontSize: 15 }}>{data.dash.profile.fullName} · <span className="badge">{data.dash.profile.bloodType}</span> · {data.dash.profile.phone} · {data.dash.profile.city ?? ""} · {data.dash.profile.email}</p>
+              </div>
+            )}
             <div className="grid" style={{ marginBottom: 16 }}>
-              <div className="card"><h3>{t.statDonors}</h3><div className="big">{stats.donors ?? "…"}</div></div>
-              <div className="card"><h3>{t.statAppointments}</h3><div className="big">{stats.appointments ?? "…"}</div></div>
-              <div className="card"><h3>{t.statRequests}</h3><div className="big">{stats.requests ?? "…"}</div></div>
-              <div className="card"><h3>{t.statUsers}</h3><div className="big">{stats.users ?? "…"}</div></div>
+              {(user.role === "ADMIN" || user.role === "STAFF") && (
+                <div className="card"><h3>{t.statDonors}</h3><div className="big">{stats.donors ?? "…"}</div></div>
+              )}
+              {user.role !== "HOSPITAL" && (
+                <div className="card"><h3>{user.role === "DONOR" ? t.myAppointments : t.statAppointments}</h3><div className="big">{stats.appointments ?? "…"}</div></div>
+              )}
+              {user.role !== "DONOR" && (
+                <div className="card"><h3>{user.role === "HOSPITAL" ? t.myRequests : t.statRequests}</h3><div className="big">{stats.requests ?? "…"}</div></div>
+              )}
+              {user.role === "ADMIN" && (
+                <div className="card"><h3>{t.statUsers}</h3><div className="big">{stats.users ?? "…"}</div></div>
+              )}
             </div>
             <div className="grid">
               {stock.map((s: any) => (
@@ -202,10 +236,12 @@ export default function App({ tab }: { tab: string }) {
                   <div className="big">{s.units} <small style={{ fontSize: 14 }}>{t.units}</small></div>
                   <div className="bar"><div style={{ width: Math.min(100, (s.units / maxUnits) * 100) + "%" }} /></div>
                   {s.units <= 5 ? <span className="low">⚠️ {t.stockLow}</span> : <span className="ok">{t.stockOk}</span>}
-                  <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-                    <button className="small" onClick={() => patch("/api/stock", { bloodType: s.bloodType, delta: 1 })}>{t.addDonation}</button>
-                    <button className="ghost small" onClick={() => patch("/api/stock", { bloodType: s.bloodType, delta: -1 })}>{t.issueUnit}</button>
-                  </div>
+                  {(user.role === "ADMIN" || user.role === "STAFF") && (
+                    <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+                      <button className="small" onClick={() => patch("/api/stock", { bloodType: s.bloodType, delta: 1 })}>{t.addDonation}</button>
+                      <button className="ghost small" onClick={() => patch("/api/stock", { bloodType: s.bloodType, delta: -1 })}>{t.issueUnit}</button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -234,10 +270,12 @@ export default function App({ tab }: { tab: string }) {
 
         {canView && tab === "appointments" && (
           <>
-            <h2>{t.appointmentsTitle}</h2>
+            <h2>{user.role === "DONOR" ? t.myAppointments : t.appointmentsTitle}</h2>
             <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/appointments", form, t.appointmentBooked); }}>
-              <select required onChange={set("donorId")} defaultValue=""><option value="" disabled>{t.chooseDonor}</option>
-                {(data.donors ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.fullName} ({d.bloodType})</option>)}</select>
+              {user.role !== "DONOR" && (
+                <select required onChange={set("donorId")} defaultValue=""><option value="" disabled>{t.chooseDonor}</option>
+                  {(data.donors ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.fullName} ({d.bloodType})</option>)}</select>
+              )}
               <input type="date" required onChange={set("date")} />
               <input type="time" required onChange={set("time")} />
               <input placeholder={t.notes} onChange={set("notes")} />
@@ -246,17 +284,21 @@ export default function App({ tab }: { tab: string }) {
             <table><thead><tr><th>{t.thDonor}</th><th>{t.thDate}</th><th>{t.thTime}</th><th>{t.thStatus}</th><th>{t.thChangeStatus}</th></tr></thead>
               <tbody>{(data.appointments ?? []).map((a: any) => (
                 <tr key={a.id}><td>{a.donorName}</td><td>{a.date}</td><td>{a.time}</td><td><span className="badge">{a.status}</span></td>
-                <td><select value={a.status} onChange={(e) => patch("/api/appointments", { id: a.id, status: e.target.value })} style={{ width: "auto", padding: 5 }}>
-                  {["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"].map((s) => <option key={s}>{s}</option>)}</select></td></tr>
+                <td>{user.role === "DONOR"
+                  ? (a.status !== "CANCELLED" && a.status !== "COMPLETED"
+                      ? <button className="ghost small" onClick={() => patch("/api/appointments", { id: a.id, status: "CANCELLED" })}>{t.cancel}</button>
+                      : null)
+                  : <select value={a.status} onChange={(e) => patch("/api/appointments", { id: a.id, status: e.target.value })} style={{ width: "auto", padding: 5 }}>
+                      {["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"].map((s) => <option key={s}>{s}</option>)}</select>}</td></tr>
               ))}</tbody></table>
           </>
         )}
 
         {canView && tab === "requests" && (
           <>
-            <h2>{t.requestsTitle}</h2>
+            <h2>{user.role === "HOSPITAL" ? t.myRequests : t.requestsTitle}</h2>
             <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/requests", form, t.requestSubmitted); }}>
-              <input placeholder={t.hospitalName} required onChange={set("hospitalName")} />
+              {user.role !== "HOSPITAL" && <input placeholder={t.hospitalName} required onChange={set("hospitalName")} />}
               <select required onChange={set("bloodType")} defaultValue=""><option value="" disabled>{t.bloodType}</option>{BLOOD_TYPES.map((b) => <option key={b}>{b}</option>)}</select>
               <input placeholder={t.unitsPlaceholder} type="number" min="1" required onChange={set("units")} />
               <select onChange={set("urgency")} defaultValue="NORMAL"><option>NORMAL</option><option>HIGH</option><option>URGENT</option></select>
@@ -266,8 +308,10 @@ export default function App({ tab }: { tab: string }) {
               <tbody>{(data.requests ?? []).map((r: any) => (
                 <tr key={r.id}><td>{r.hospitalName}</td><td><span className="badge">{r.bloodType}</span></td><td>{r.units}</td><td>{r.urgency}</td>
                 <td><span className="badge">{r.status}</span></td>
-                <td><select value={r.status} onChange={(e) => patch("/api/requests", { id: r.id, status: e.target.value })} style={{ width: "auto", padding: 5 }}>
-                  {["PENDING", "APPROVED", "FULFILLED", "REJECTED"].map((s) => <option key={s}>{s}</option>)}</select></td></tr>
+                <td>{(user.role === "ADMIN" || user.role === "STAFF")
+                  ? <select value={r.status} onChange={(e) => patch("/api/requests", { id: r.id, status: e.target.value })} style={{ width: "auto", padding: 5 }}>
+                      {["PENDING", "APPROVED", "FULFILLED", "REJECTED"].map((s) => <option key={s}>{s}</option>)}</select>
+                  : null}</td></tr>
               ))}</tbody></table>
             <p style={{ fontSize: 13 }}>{t.fulfilledNote}</p>
           </>
