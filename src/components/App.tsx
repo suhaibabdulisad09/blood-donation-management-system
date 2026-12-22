@@ -2,16 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { translations, type Lang } from "@/lib/i18n";
 
 const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
-const TABS = [
-  { href: "/", label: "Dashboard", key: "dashboard" },
-  { href: "/donors", label: "Deeq-bixiyeyaal", key: "donors" },
-  { href: "/appointments", label: "Ballamo", key: "appointments" },
-  { href: "/requests", label: "Codsiyo Isbitaal", key: "requests" },
-  { href: "/users", label: "Users", key: "users" },
-  { href: "/architecture", label: "System Architecture", key: "architecture" },
-  { href: "/login", label: "Login", key: "login" },
+const TABS: { href: string; labelKey: keyof (typeof translations)["en"]; key: string }[] = [
+  { href: "/", labelKey: "navDashboard", key: "dashboard" },
+  { href: "/donors", labelKey: "navDonors", key: "donors" },
+  { href: "/appointments", labelKey: "navAppointments", key: "appointments" },
+  { href: "/requests", labelKey: "navRequests", key: "requests" },
+  { href: "/users", labelKey: "navUsers", key: "users" },
+  { href: "/architecture", labelKey: "navArchitecture", key: "architecture" },
+  { href: "/login", labelKey: "login", key: "login" },
 ];
 
 async function api(path: string, options?: RequestInit) {
@@ -25,6 +26,9 @@ export default function App({ tab }: { tab: string }) {
   const [msg, setMsg] = useState("");
   const [form, setForm] = useState<any>({});
   const [q, setQ] = useState("");
+  const [lang, setLang] = useState<Lang>("en");
+  const t = translations[lang];
+  function switchLang(l: Lang) { setLang(l); localStorage.setItem("bdms-lang", l); document.documentElement.lang = l; }
 
   async function load() {
     const [dash, donors, appts, reqs, users] = await Promise.all([
@@ -34,6 +38,8 @@ export default function App({ tab }: { tab: string }) {
     setData({ dash, donors: donors.donors ?? [], appointments: appts.appointments ?? [], requests: reqs.requests ?? [], users: users.users ?? [] });
   }
   useEffect(() => {
+    const savedLang = localStorage.getItem("bdms-lang");
+    if (savedLang === "en" || savedLang === "so") { setLang(savedLang); document.documentElement.lang = savedLang; }
     const saved = localStorage.getItem("bdms-user");
     if (saved) setUser(JSON.parse(saved));
     load();
@@ -60,59 +66,64 @@ export default function App({ tab }: { tab: string }) {
       <header className="top">
         <div>
           <h1>🩸 Blood Donation Management System</h1>
-          <p>Nidaamka Maareynta Dhiig-bixinta</p>
+          <p>{t.subtitle}</p>
         </div>
-        <div style={{ fontSize: 14 }}>
-          {user ? <>Ku soo dhawoow, <b>{user.name}</b> <span className="badge">{user.role}</span>{" "}
-            <button className="ghost small" onClick={() => { localStorage.removeItem("bdms-user"); setUser(null); }}>Ka bax</button></>
-            : <Link href="/login">Login →</Link>}
+        <div style={{ fontSize: 14, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div className="lang-toggle" role="group" aria-label="Language / Luuqad">
+            <button type="button" className={lang === "en" ? "on" : ""} onClick={() => switchLang("en")}>EN</button>
+            <span>|</span>
+            <button type="button" className={lang === "so" ? "on" : ""} onClick={() => switchLang("so")}>SO</button>
+          </div>
+          {user ? <span>{t.welcome}, <b>{user.name}</b> <span className="badge">{user.role}</span>{" "}
+            <button className="ghost small" onClick={() => { localStorage.removeItem("bdms-user"); setUser(null); }}>{t.logout}</button></span>
+            : <Link href="/login">{t.login} →</Link>}
         </div>
       </header>
       <nav className="tabs">
-        {TABS.map((t) => <Link key={t.key} href={t.href} className={tab === t.key ? "on" : ""}>{t.label}</Link>)}
+        {TABS.map((tabItem) => <Link key={tabItem.key} href={tabItem.href} className={tab === tabItem.key ? "on" : ""}>{t[tabItem.labelKey]}</Link>)}
       </nav>
       <main>
         {data.dash?.source === "sample" && tab !== "architecture" && (
-          <div className="banner">⚠️ Xog <b>tusaale (sample)</b> ah ayaa muuqata — database-ka weli lama xirin. Markaad DATABASE_URL dejiso oo seed-gareyso, xogta PostgreSQL ayaa muuqan doonta.</div>
+          <div className="banner">⚠️ {t.sampleBanner}</div>
         )}
         {msg && <div className="banner">{msg}</div>}
 
         {tab === "login" && (
           <section className="card" style={{ maxWidth: 440, margin: "30px auto" }}>
-            <h3>Login (demo)</h3>
-            <p style={{ fontSize: 14 }}>Users-ka tusaalaha ah — password-ka dhammaan: <b>demo123</b><br />
+            <h3>{t.loginTitle}</h3>
+            <p style={{ fontSize: 14 }}>{t.loginHint} <b>demo123</b><br />
             admin@demo.so · staff@demo.so · hospital@demo.so · donor@demo.so</p>
             <div className="formgrid" style={{ gridTemplateColumns: "1fr" }}>
-              <input placeholder="Email" onChange={set("email")} />
-              <input placeholder="Password" type="password" onChange={set("password")} />
+              <input placeholder={t.email} onChange={set("email")} />
+              <input placeholder={t.password} type="password" onChange={set("password")} />
               <button onClick={async () => {
                 const r = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email: form.email, password: form.password }) });
-                if (r.user) { localStorage.setItem("bdms-user", JSON.stringify(r.user)); setUser(r.user); setMsg("Waad gashay: " + r.user.name + " (" + r.user.role + ")"); }
-                else setMsg(r.error ?? "Login waa fashilmay");
-              }}>Gal</button>
+                if (r.user) { localStorage.setItem("bdms-user", JSON.stringify(r.user)); setUser(r.user); setMsg(t.loggedInAs + " " + r.user.name + " (" + r.user.role + ")"); }
+                else setMsg(r.error ?? t.loginFailed);
+              }}>{t.signIn}</button>
             </div>
           </section>
         )}
 
         {tab === "dashboard" && (
           <>
-            <h2>Dashboard — Kaydka Dhiigga</h2>
+            <h2>{t.dashboardTitle}</h2>
             <div className="grid" style={{ marginBottom: 16 }}>
-              <div className="card"><h3>Deeq-bixiyeyaal</h3><div className="big">{stats.donors ?? "…"}</div></div>
-              <div className="card"><h3>Ballamo firfircoon</h3><div className="big">{stats.appointments ?? "…"}</div></div>
-              <div className="card"><h3>Codsiyo furan</h3><div className="big">{stats.requests ?? "…"}</div></div>
-              <div className="card"><h3>Users</h3><div className="big">{stats.users ?? "…"}</div></div>
+              <div className="card"><h3>{t.statDonors}</h3><div className="big">{stats.donors ?? "…"}</div></div>
+              <div className="card"><h3>{t.statAppointments}</h3><div className="big">{stats.appointments ?? "…"}</div></div>
+              <div className="card"><h3>{t.statRequests}</h3><div className="big">{stats.requests ?? "…"}</div></div>
+              <div className="card"><h3>{t.statUsers}</h3><div className="big">{stats.users ?? "…"}</div></div>
             </div>
             <div className="grid">
               {stock.map((s: any) => (
                 <div className="card" key={s.bloodType}>
                   <h3>{s.bloodType}</h3>
-                  <div className="big">{s.units} <small style={{ fontSize: 14 }}>units</small></div>
+                  <div className="big">{s.units} <small style={{ fontSize: 14 }}>{t.units}</small></div>
                   <div className="bar"><div style={{ width: Math.min(100, (s.units / maxUnits) * 100) + "%" }} /></div>
-                  {s.units <= 5 ? <span className="low">⚠️ Kaydku wuu yar yahay!</span> : <span className="ok">Kaydku waa fiican yahay</span>}
+                  {s.units <= 5 ? <span className="low">⚠️ {t.stockLow}</span> : <span className="ok">{t.stockOk}</span>}
                   <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-                    <button className="small" onClick={() => patch("/api/stock", { bloodType: s.bloodType, delta: 1 })}>+1 deeq</button>
-                    <button className="ghost small" onClick={() => patch("/api/stock", { bloodType: s.bloodType, delta: -1 })}>−1 bixi</button>
+                    <button className="small" onClick={() => patch("/api/stock", { bloodType: s.bloodType, delta: 1 })}>{t.addDonation}</button>
+                    <button className="ghost small" onClick={() => patch("/api/stock", { bloodType: s.bloodType, delta: -1 })}>{t.issueUnit}</button>
                   </div>
                 </div>
               ))}
@@ -122,36 +133,36 @@ export default function App({ tab }: { tab: string }) {
 
         {tab === "donors" && (
           <>
-            <h2>Deeq-bixiyeyaasha (Donors)</h2>
-            <input placeholder="Raadi magac, telefoon ama blood type…" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 380 }} />
-            <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/donors", form, "Deeq-bixiyaha waa la diiwaangeliyay ✅"); }}>
-              <input placeholder="Magaca oo buuxa" required onChange={set("fullName")} />
-              <select required onChange={set("bloodType")} defaultValue=""><option value="" disabled>Blood type</option>{BLOOD_TYPES.map((b) => <option key={b}>{b}</option>)}</select>
-              <input placeholder="Telefoon" required onChange={set("phone")} />
-              <input placeholder="Email" onChange={set("email")} />
-              <input placeholder="Magaalo" onChange={set("city")} />
-              <button>Diiwaangeli</button>
+            <h2>{t.donorsTitle}</h2>
+            <input placeholder={t.searchDonors} value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 380 }} />
+            <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/donors", form, t.donorRegistered); }}>
+              <input placeholder={t.fullName} required onChange={set("fullName")} />
+              <select required onChange={set("bloodType")} defaultValue=""><option value="" disabled>{t.bloodType}</option>{BLOOD_TYPES.map((b) => <option key={b}>{b}</option>)}</select>
+              <input placeholder={t.phone} required onChange={set("phone")} />
+              <input placeholder={t.email} onChange={set("email")} />
+              <input placeholder={t.city} onChange={set("city")} />
+              <button>{t.register}</button>
             </form>
-            <table><thead><tr><th>Magac</th><th>Blood</th><th>Telefoon</th><th>Magaalo</th><th></th></tr></thead>
+            <table><thead><tr><th>{t.thName}</th><th>{t.thBlood}</th><th>{t.thPhone}</th><th>{t.thCity}</th><th></th></tr></thead>
               <tbody>{(data.donors ?? []).map((d: any) => (
                 <tr key={d.id}><td>{d.fullName}</td><td><span className="badge">{d.bloodType}</span></td><td>{d.phone}</td><td>{d.city ?? ""}</td>
-                <td><button className="ghost small" onClick={async () => { await api("/api/donors?id=" + d.id, { method: "DELETE" }); load(); }}>Tirtir</button></td></tr>
+                <td><button className="ghost small" onClick={async () => { await api("/api/donors?id=" + d.id, { method: "DELETE" }); load(); }}>{t.delete}</button></td></tr>
               ))}</tbody></table>
           </>
         )}
 
         {tab === "appointments" && (
           <>
-            <h2>Ballamaha (Appointments)</h2>
-            <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/appointments", form, "Ballanta waa la qabsaday ✅"); }}>
-              <select required onChange={set("donorId")} defaultValue=""><option value="" disabled>Dooro deeq-bixiye</option>
+            <h2>{t.appointmentsTitle}</h2>
+            <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/appointments", form, t.appointmentBooked); }}>
+              <select required onChange={set("donorId")} defaultValue=""><option value="" disabled>{t.chooseDonor}</option>
                 {(data.donors ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.fullName} ({d.bloodType})</option>)}</select>
               <input type="date" required onChange={set("date")} />
               <input type="time" required onChange={set("time")} />
-              <input placeholder="Xusuusin (notes)" onChange={set("notes")} />
-              <button>Ballan qabo</button>
+              <input placeholder={t.notes} onChange={set("notes")} />
+              <button>{t.bookAppointment}</button>
             </form>
-            <table><thead><tr><th>Deeq-bixiye</th><th>Taariikh</th><th>Waqti</th><th>Xaalad</th><th>Beddel xaaladda</th></tr></thead>
+            <table><thead><tr><th>{t.thDonor}</th><th>{t.thDate}</th><th>{t.thTime}</th><th>{t.thStatus}</th><th>{t.thChangeStatus}</th></tr></thead>
               <tbody>{(data.appointments ?? []).map((a: any) => (
                 <tr key={a.id}><td>{a.donorName}</td><td>{a.date}</td><td>{a.time}</td><td><span className="badge">{a.status}</span></td>
                 <td><select value={a.status} onChange={(e) => patch("/api/appointments", { id: a.id, status: e.target.value })} style={{ width: "auto", padding: 5 }}>
@@ -162,74 +173,69 @@ export default function App({ tab }: { tab: string }) {
 
         {tab === "requests" && (
           <>
-            <h2>Codsiyada Isbitaalka (Hospital Requests)</h2>
-            <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/requests", form, "Codsiga waa la gudbiyay ✅"); }}>
-              <input placeholder="Magaca isbitaalka" required onChange={set("hospitalName")} />
-              <select required onChange={set("bloodType")} defaultValue=""><option value="" disabled>Blood type</option>{BLOOD_TYPES.map((b) => <option key={b}>{b}</option>)}</select>
-              <input placeholder="Units" type="number" min="1" required onChange={set("units")} />
+            <h2>{t.requestsTitle}</h2>
+            <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/requests", form, t.requestSubmitted); }}>
+              <input placeholder={t.hospitalName} required onChange={set("hospitalName")} />
+              <select required onChange={set("bloodType")} defaultValue=""><option value="" disabled>{t.bloodType}</option>{BLOOD_TYPES.map((b) => <option key={b}>{b}</option>)}</select>
+              <input placeholder={t.unitsPlaceholder} type="number" min="1" required onChange={set("units")} />
               <select onChange={set("urgency")} defaultValue="NORMAL"><option>NORMAL</option><option>HIGH</option><option>URGENT</option></select>
-              <button>Codso</button>
+              <button>{t.request}</button>
             </form>
-            <table><thead><tr><th>Isbitaal</th><th>Blood</th><th>Units</th><th>Degdeg</th><th>Xaalad</th><th>Beddel</th></tr></thead>
+            <table><thead><tr><th>{t.thHospital}</th><th>{t.thBlood}</th><th>{t.thUnits}</th><th>{t.thUrgency}</th><th>{t.thStatus}</th><th>{t.thChange}</th></tr></thead>
               <tbody>{(data.requests ?? []).map((r: any) => (
                 <tr key={r.id}><td>{r.hospitalName}</td><td><span className="badge">{r.bloodType}</span></td><td>{r.units}</td><td>{r.urgency}</td>
                 <td><span className="badge">{r.status}</span></td>
                 <td><select value={r.status} onChange={(e) => patch("/api/requests", { id: r.id, status: e.target.value })} style={{ width: "auto", padding: 5 }}>
                   {["PENDING", "APPROVED", "FULFILLED", "REJECTED"].map((s) => <option key={s}>{s}</option>)}</select></td></tr>
               ))}</tbody></table>
-            <p style={{ fontSize: 13 }}>Marka xaaladdu noqoto <b>FULFILLED</b>, units-ka si toos ah ayaa kaydka dhiigga looga jaraa.</p>
+            <p style={{ fontSize: 13 }}>{t.fulfilledNote}</p>
           </>
         )}
 
         {tab === "users" && (
           <>
-            <h2>Users &amp; Roles</h2>
+            <h2>{t.usersTitle}</h2>
             <div className="grid" style={{ marginBottom: 16 }}>
-              {[["ADMIN", "Maamule — wax walba, warbixino iyo users"], ["STAFF", "Shaqaalaha xarunta — donors, ballamo, kayd"],
-                ["HOSPITAL", "Shaqaalaha isbitaalka — codsiyo gudbi oo la soco"], ["DONOR", "Deeq-bixiye — isdiiwaangeli, ballan qabo"]]
+              {[["ADMIN", t.roleAdminDesc], ["STAFF", t.roleStaffDesc],
+                ["HOSPITAL", t.roleHospitalDesc], ["DONOR", t.roleDonorDesc]]
                 .map(([role, desc]) => <div className="card" key={role}><h3>{role}</h3><p style={{ fontSize: 14 }}>{desc}</p></div>)}
             </div>
-            <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/users", form, "User-ka waa la abuuray ✅"); }}>
-              <input placeholder="Magac" required onChange={set("name")} />
-              <input placeholder="Email" required onChange={set("email")} />
-              <select required onChange={set("role")} defaultValue=""><option value="" disabled>Role</option>
+            <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/users", form, t.userCreated); }}>
+              <input placeholder={t.name} required onChange={set("name")} />
+              <input placeholder={t.email} required onChange={set("email")} />
+              <select required onChange={set("role")} defaultValue=""><option value="" disabled>{t.role}</option>
                 {["ADMIN", "STAFF", "HOSPITAL", "DONOR"].map((r) => <option key={r}>{r}</option>)}</select>
-              <input placeholder="Telefoon" onChange={set("phone")} />
-              <button>Abuur user</button>
+              <input placeholder={t.phone} onChange={set("phone")} />
+              <button>{t.createUser}</button>
             </form>
-            <table><thead><tr><th>Magac</th><th>Email</th><th>Role</th><th>Telefoon</th><th>Active</th><th></th></tr></thead>
+            <table><thead><tr><th>{t.thName}</th><th>{t.thEmail}</th><th>{t.thRole}</th><th>{t.thPhone}</th><th>{t.thActive}</th><th></th></tr></thead>
               <tbody>{(data.users ?? []).map((u: any) => (
                 <tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td><span className="badge">{u.role}</span></td><td>{u.phone ?? ""}</td>
-                <td>{u.active ? "Haa" : "Maya"}</td>
-                <td><button className="ghost small" onClick={() => patch("/api/users", { id: u.id, active: !u.active })}>{u.active ? "Xir" : "Fur"}</button></td></tr>
+                <td>{u.active ? t.yes : t.no}</td>
+                <td><button className="ghost small" onClick={() => patch("/api/users", { id: u.id, active: !u.active })}>{u.active ? t.deactivate : t.activate}</button></td></tr>
               ))}</tbody></table>
           </>
         )}
 
         {tab === "architecture" && (
           <>
-            <h2>System Architecture — Frontend, Backend &amp; Database</h2>
-            <div className="arch"><span>User</span><i>→</i><span>Frontend (Next.js / React)</span><i>→</i><span>Backend API (Next.js API Routes)</span><i>→</i><span>Prisma ORM</span><i>→</i><span>PostgreSQL Database</span></div>
+            <h2>{t.archTitle}</h2>
+            <div className="arch"><span>{t.archUser}</span><i>→</i><span>{t.archFrontend}</span><i>→</i><span>{t.archBackend}</span><i>→</i><span>Prisma ORM</span><i>→</i><span>PostgreSQL Database</span></div>
             <div className="grid">
-              <div className="card"><h3>Frontend</h3><p>Next.js App Router + React (TypeScript). Bogagga: Dashboard, Donors, Appointments, Requests, Users, Login, Architecture. UI-gu wuxuu API-ga ka soo qaataa xogta (fetch).</p></div>
-              <div className="card"><h3>Backend / API</h3><p>Next.js API Routes: <code>/api/auth/login</code>, <code>/api/donors</code>, <code>/api/appointments</code>, <code>/api/stock</code>, <code>/api/requests</code>, <code>/api/users</code>, <code>/api/dashboard</code>. CRUD: GET, POST, PATCH, DELETE.</p></div>
-              <div className="card"><h3>Database</h3><p>PostgreSQL + Prisma ORM. Schema: <code>prisma/schema.prisma</code>. Xiriirka DATABASE_URL wuxuu ku jiraa <code>.env</code> (local) ama Vercel Environment Variables.</p></div>
+              <div className="card"><h3>Frontend</h3><p>{t.archFrontendText}</p></div>
+              <div className="card"><h3>Backend / API</h3><p>{t.archBackendText}</p></div>
+              <div className="card"><h3>Database</h3><p>{t.archDatabaseText}</p></div>
             </div>
-            <h3 style={{ marginTop: 24 }}>Database Tables</h3>
-            <table><thead><tr><th>Table</th><th>Fields</th><th>Relationships</th></tr></thead><tbody>
+            <h3 style={{ marginTop: 24 }}>{t.archTables}</h3>
+            <table><thead><tr><th>{t.thTable}</th><th>{t.thFields}</th><th>{t.thRelationships}</th></tr></thead><tbody>
               <tr><td><b>users</b></td><td>id, name, email, passwordHash, role (ADMIN/STAFF/HOSPITAL/DONOR), phone, active</td><td>1 user → 1 donor; 1 user → many hospital_requests</td></tr>
               <tr><td><b>donors</b></td><td>id, fullName, bloodType, phone, email, city, lastDonation, userId (FK)</td><td>1 donor → many appointments</td></tr>
               <tr><td><b>appointments</b></td><td>id, donorId (FK), date, time, status, notes</td><td>many appointments → 1 donor</td></tr>
               <tr><td><b>blood_stock</b></td><td>id, bloodType (unique), units, updatedAt</td><td>—</td></tr>
               <tr><td><b>hospital_requests</b></td><td>id, hospitalName, bloodType, units, urgency, status, requestedById (FK)</td><td>many requests → 1 user</td></tr>
             </tbody></table>
-            <h3 style={{ marginTop: 24 }}>Sida xogtu u socoto (example)</h3>
-            <pre>{`Isbitaalku codsi gudbiyaa (Frontend form)
-  → POST /api/requests (Backend)
-  → Prisma: hospitalRequest.create() (ORM)
-  → PostgreSQL: INSERT INTO hospital_requests ...
-Marka status = FULFILLED:
-  → Backend wuxuu units-ka ka jaraa blood_stock (transaction)`}</pre>
+            <h3 style={{ marginTop: 24 }}>{t.archFlowTitle}</h3>
+            <pre>{t.archFlow}</pre>
           </>
         )}
       </main>
