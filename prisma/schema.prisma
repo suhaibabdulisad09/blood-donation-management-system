@@ -36,6 +36,8 @@ model User {
   role         Role              @default(DONOR)
   phone        String?
   active       Boolean           @default(true)
+  resetTokenHash String?
+  resetTokenExpires DateTime?
   createdAt    DateTime          @default(now())
   donor        Donor?
   requests     HospitalRequest[]
