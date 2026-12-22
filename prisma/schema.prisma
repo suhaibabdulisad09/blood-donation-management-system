@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+  HOSPITAL
+  DONOR
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  FULFILLED
+  REJECTED
+}
+
+model User {
+  id           Int               @id @default(autoincrement())
+  name         String
+  email        String            @unique
+  passwordHash String
+  role         Role              @default(DONOR)
+  phone        String?
+  active       Boolean           @default(true)
+  createdAt    DateTime          @default(now())
+  donor        Donor?
+  requests     HospitalRequest[]
+}
+
+model Donor {
+  id           Int           @id @default(autoincrement())
+  fullName     String
+  bloodType    String
+  phone        String
+  email        String?       @unique
+  city         String?
+  lastDonation DateTime?
+  userId       Int?          @unique
+  user         User?         @relation(fields: [userId], references: [id])
+  appointments Appointment[]
+  createdAt    DateTime      @default(now())
+}
+
+model Appointment {
+  id        Int               @id @default(autoincrement())
+  donorId   Int
+  donor     Donor             @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  date      DateTime
+  time      String
+  status    AppointmentStatus @default(PENDING)
+  notes     String?
+  createdAt DateTime          @default(now())
+}
+
+model BloodStock {
+  id        Int      @id @default(autoincrement())
+  bloodType String   @unique
+  units     Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model HospitalRequest {
+  id           Int           @id @default(autoincrement())
+  hospitalName String
+  bloodType    String
+  units        Int
+  urgency      String        @default("NORMAL")
+  status       RequestStatus @default(PENDING)
+  requestedById Int?
+  requestedBy  User?         @relation(fields: [requestedById], references: [id])
+  createdAt    DateTime      @default(now())
+}
