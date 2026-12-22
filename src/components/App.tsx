@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { translations, type Lang } from "@/lib/i18n";
 
 const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
@@ -12,7 +13,20 @@ const TABS: { href: string; labelKey: keyof (typeof translations)["en"]; key: st
   { href: "/requests", labelKey: "navRequests", key: "requests" },
   { href: "/users", labelKey: "navUsers", key: "users" },
   { href: "/architecture", labelKey: "navArchitecture", key: "architecture" },
-  { href: "/login", labelKey: "login", key: "login" },
+];
+
+// Which tabs each role may see. Architecture is visible to every logged-in role.
+const ROLE_TABS: Record<string, string[]> = {
+  ADMIN: ["dashboard", "donors", "appointments", "requests", "users", "architecture"],
+  STAFF: ["dashboard", "donors", "appointments", "requests", "architecture"],
+  HOSPITAL: ["dashboard", "requests", "architecture"],
+  DONOR: ["dashboard", "appointments", "architecture"],
+};
+const DEMO_ACCOUNTS = [
+  { role: "ADMIN", email: "admin@demo.so" },
+  { role: "STAFF", email: "staff@demo.so" },
+  { role: "HOSPITAL", email: "hospital@demo.so" },
+  { role: "DONOR", email: "donor@demo.so" },
 ];
 
 async function api(path: string, options?: RequestInit) {
@@ -21,7 +35,11 @@ async function api(path: string, options?: RequestInit) {
 }
 
 export default function App({ tab }: { tab: string }) {
+  const router = useRouter();
   const [user, setUser] = useState<any>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [loginError, setLoginError] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
   const [data, setData] = useState<any>({});
   const [msg, setMsg] = useState("");
   const [form, setForm] = useState<any>({});
@@ -41,10 +59,44 @@ export default function App({ tab }: { tab: string }) {
     const savedLang = localStorage.getItem("bdms-lang");
     if (savedLang === "en" || savedLang === "so") { setLang(savedLang); document.documentElement.lang = savedLang; }
     const saved = localStorage.getItem("bdms-user");
-    if (saved) setUser(JSON.parse(saved));
-    load();
+    if (saved) { try { setUser(JSON.parse(saved)); } catch { localStorage.removeItem("bdms-user"); } }
+    setAuthReady(true);
+  }, []);
+  // Data is only fetched after login — nothing is visible to visitors.
+  useEffect(() => {
+    if (user) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
+  }, [user, q]);
+
+  useEffect(() => { if (user && tab === "login") router.replace("/"); }, [user, tab, router]);
+
+  const allowedTabs = user ? (ROLE_TABS[user.role] ?? ["dashboard", "architecture"]) : [];
+  const canView = tab === "login" || allowedTabs.includes(tab);
+
+  async function doLogin(e: any) {
+    e.preventDefault();
+    setSigningIn(true); setLoginError("");
+    const r = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email: form.email, password: form.password }) });
+    setSigningIn(false);
+    if (r.user) {
+      localStorage.setItem("bdms-user", JSON.stringify(r.user));
+      setUser(r.user); setForm({});
+      const allowed = ROLE_TABS[r.user.role] ?? ["dashboard"];
+      if (tab === "login" || !allowed.includes(tab)) router.push("/");
+    } else setLoginError(r.error ?? t.loginFailed);
+  }
+  function doLogout() {
+    localStorage.removeItem("bdms-user");
+    setUser(null); setData({}); setMsg("");
+    router.push("/login");
+  }
+  const langToggle = (
+    <div className="lang-toggle" role="group" aria-label="Language / Luuqad">
+      <button type="button" className={lang === "en" ? "on" : ""} onClick={() => switchLang("en")}>EN</button>
+      <span>|</span>
+      <button type="button" className={lang === "so" ? "on" : ""} onClick={() => switchLang("so")}>SO</button>
+    </div>
+  );
 
   const set = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.value });
   async function submit(path: string, payload: any, okMsg: string) {
@@ -61,6 +113,47 @@ export default function App({ tab }: { tab: string }) {
   const stats = data.dash?.stats ?? {};
   const maxUnits = Math.max(10, ...stock.map((s: any) => s.units));
 
+  // Entry point: visitors who are not logged in only ever see the Login page.
+  if (!authReady) {
+    return <div className="login-page"><div className="login-card" style={{ textAlign: "center" }}>
+      <div className="login-logo">🩸</div><p>{t.loading}</p></div></div>;
+  }
+  if (!user) {
+    return (
+      <div className="login-page">
+        <div className="login-top">{langToggle}</div>
+        <div className="login-card">
+          <div className="login-logo">🩸</div>
+          <h1>Blood Donation<br />Management System</h1>
+          <p className="login-sub">{t.subtitle}</p>
+          <h2>{t.loginTitle}</h2>
+          <p className="login-hint">{t.loginSubtitle}</p>
+          <form onSubmit={doLogin} className="login-form">
+            <label>{t.email}
+              <input type="email" required autoComplete="email" placeholder="admin@demo.so"
+                value={form.email ?? ""} onChange={set("email")} /></label>
+            <label>{t.password}
+              <input type="password" required autoComplete="current-password" placeholder="••••••••"
+                value={form.password ?? ""} onChange={set("password")} /></label>
+            {loginError && <div className="login-error">⚠️ {loginError}</div>}
+            <button type="submit" disabled={signingIn}>{signingIn ? t.signingIn : t.signIn}</button>
+          </form>
+          <div className="demo-box">
+            <p>{t.demoAccounts}<br />{t.loginHint} <b>demo123</b></p>
+            <div className="demo-chips">
+              {DEMO_ACCOUNTS.map((a) => (
+                <button key={a.email} type="button" className="ghost small"
+                  onClick={() => setForm({ email: a.email, password: "demo123" })}>
+                  {a.role}<br /><small>{a.email}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <header className="top">
@@ -69,18 +162,14 @@ export default function App({ tab }: { tab: string }) {
           <p>{t.subtitle}</p>
         </div>
         <div style={{ fontSize: 14, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <div className="lang-toggle" role="group" aria-label="Language / Luuqad">
-            <button type="button" className={lang === "en" ? "on" : ""} onClick={() => switchLang("en")}>EN</button>
-            <span>|</span>
-            <button type="button" className={lang === "so" ? "on" : ""} onClick={() => switchLang("so")}>SO</button>
-          </div>
-          {user ? <span>{t.welcome}, <b>{user.name}</b> <span className="badge">{user.role}</span>{" "}
-            <button className="ghost small" onClick={() => { localStorage.removeItem("bdms-user"); setUser(null); }}>{t.logout}</button></span>
-            : <Link href="/login">{t.login} →</Link>}
+          {langToggle}
+          <span>{t.welcome}, <b>{user.name}</b> <span className="badge">{user.role}</span>{" "}
+            <button className="ghost small" onClick={doLogout}>{t.logout}</button></span>
         </div>
       </header>
       <nav className="tabs">
-        {TABS.map((tabItem) => <Link key={tabItem.key} href={tabItem.href} className={tab === tabItem.key ? "on" : ""}>{t[tabItem.labelKey]}</Link>)}
+        {TABS.filter((tabItem) => allowedTabs.includes(tabItem.key))
+          .map((tabItem) => <Link key={tabItem.key} href={tabItem.href} className={tab === tabItem.key ? "on" : ""}>{t[tabItem.labelKey]}</Link>)}
       </nav>
       <main>
         {data.dash?.source === "sample" && tab !== "architecture" && (
@@ -88,24 +177,16 @@ export default function App({ tab }: { tab: string }) {
         )}
         {msg && <div className="banner">{msg}</div>}
 
-        {tab === "login" && (
-          <section className="card" style={{ maxWidth: 440, margin: "30px auto" }}>
-            <h3>{t.loginTitle}</h3>
-            <p style={{ fontSize: 14 }}>{t.loginHint} <b>demo123</b><br />
-            admin@demo.so · staff@demo.so · hospital@demo.so · donor@demo.so</p>
-            <div className="formgrid" style={{ gridTemplateColumns: "1fr" }}>
-              <input placeholder={t.email} onChange={set("email")} />
-              <input placeholder={t.password} type="password" onChange={set("password")} />
-              <button onClick={async () => {
-                const r = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email: form.email, password: form.password }) });
-                if (r.user) { localStorage.setItem("bdms-user", JSON.stringify(r.user)); setUser(r.user); setMsg(t.loggedInAs + " " + r.user.name + " (" + r.user.role + ")"); }
-                else setMsg(r.error ?? t.loginFailed);
-              }}>{t.signIn}</button>
-            </div>
+        {!canView && (
+          <section className="card" style={{ maxWidth: 440, margin: "40px auto", textAlign: "center" }}>
+            <div style={{ fontSize: 40 }}>🔒</div>
+            <h3>{t.accessDenied}</h3>
+            <p style={{ fontSize: 14 }}>{t.accessDeniedText}</p>
+            <Link href="/"><button>{t.goDashboard}</button></Link>
           </section>
         )}
 
-        {tab === "dashboard" && (
+        {canView && tab === "dashboard" && (
           <>
             <h2>{t.dashboardTitle}</h2>
             <div className="grid" style={{ marginBottom: 16 }}>
@@ -131,7 +212,7 @@ export default function App({ tab }: { tab: string }) {
           </>
         )}
 
-        {tab === "donors" && (
+        {canView && tab === "donors" && (
           <>
             <h2>{t.donorsTitle}</h2>
             <input placeholder={t.searchDonors} value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 380 }} />
@@ -151,7 +232,7 @@ export default function App({ tab }: { tab: string }) {
           </>
         )}
 
-        {tab === "appointments" && (
+        {canView && tab === "appointments" && (
           <>
             <h2>{t.appointmentsTitle}</h2>
             <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/appointments", form, t.appointmentBooked); }}>
@@ -171,7 +252,7 @@ export default function App({ tab }: { tab: string }) {
           </>
         )}
 
-        {tab === "requests" && (
+        {canView && tab === "requests" && (
           <>
             <h2>{t.requestsTitle}</h2>
             <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/requests", form, t.requestSubmitted); }}>
@@ -192,7 +273,7 @@ export default function App({ tab }: { tab: string }) {
           </>
         )}
 
-        {tab === "users" && (
+        {canView && tab === "users" && (
           <>
             <h2>{t.usersTitle}</h2>
             <div className="grid" style={{ marginBottom: 16 }}>
@@ -217,7 +298,7 @@ export default function App({ tab }: { tab: string }) {
           </>
         )}
 
-        {tab === "architecture" && (
+        {canView && tab === "architecture" && (
           <>
             <h2>{t.archTitle}</h2>
             <div className="arch"><span>{t.archUser}</span><i>→</i><span>{t.archFrontend}</span><i>→</i><span>{t.archBackend}</span><i>→</i><span>Prisma ORM</span><i>→</i><span>PostgreSQL Database</span></div>
