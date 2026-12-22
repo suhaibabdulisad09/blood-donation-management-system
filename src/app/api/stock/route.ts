@@ -2,8 +2,12 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sample } from "@/lib/sample";
+import { getIdentity, unauthorized, forbidden, isAdminOrStaff } from "@/lib/auth";
 
-export async function GET() {
+// Stock levels are visible to every logged-in role; only ADMIN/STAFF adjust.
+export async function GET(req: Request) {
+  const id = getIdentity(req);
+  if (!id) return unauthorized();
   try {
     const stock = await prisma.bloodStock.findMany({ orderBy: { bloodType: "asc" } });
     if (stock.length === 0) throw new Error("empty");
@@ -15,6 +19,9 @@ export async function GET() {
 
 // Adjust stock: { bloodType, delta }  e.g. delta +1 donation, -2 issued
 export async function PATCH(req: Request) {
+  const id = getIdentity(req);
+  if (!id) return unauthorized();
+  if (!isAdminOrStaff(id)) return forbidden();
   const { bloodType, delta } = await req.json().catch(() => ({}));
   if (!bloodType || typeof delta !== "number") return NextResponse.json({ error: "bloodType iyo delta waa loo baahan yahay" }, { status: 400 });
   try {
