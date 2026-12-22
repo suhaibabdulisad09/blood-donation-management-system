@@ -1,25 +1,21 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { sample, DEMO_PASSWORD } from "@/lib/sample";
+import { verifyPassword } from "@/lib/password";
+import { dbUnavailable } from "@/lib/auth";
 
-// Demo login: accepts seeded users with the demo password (demo123).
-// For production, replace with real password hashing + sessions (e.g. NextAuth).
 export async function POST(req: Request) {
-  const { email, password } = await req.json().catch(() => ({}));
-  if (!email || !password) return NextResponse.json({ error: "Email iyo password waa loo baahan yahay" }, { status: 400 });
+  const body = await req.json().catch(() => ({}));
+  const email = String(body.email ?? "").trim().toLowerCase();
+  const password = String(body.password ?? "");
+  if (!email || !password)
+    return NextResponse.json({ error: "Email iyo password waa loo baahan yahay / Email and password are required" }, { status: 400 });
   try {
     const user = await prisma.user.findUnique({ where: { email } });
-    if (user && user.active && password === user.passwordHash) {
-      return NextResponse.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
-    }
-    if (user) return NextResponse.json({ error: "Email ama password khaldan" }, { status: 401 });
-    throw new Error("not-in-db");
+    if (!user || !user.active || !verifyPassword(password, user.passwordHash))
+      return NextResponse.json({ error: "Email ama password khaldan / Incorrect email or password" }, { status: 401 });
+    return NextResponse.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
   } catch {
-    const user = sample.users.find((u: any) => u.email === email && u.active);
-    if (user && password === DEMO_PASSWORD) {
-      return NextResponse.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role }, demo: true });
-    }
-    return NextResponse.json({ error: "Email ama password khaldan" }, { status: 401 });
+    return dbUnavailable();
   }
 }
