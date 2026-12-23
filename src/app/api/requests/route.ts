@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyIdentity, unauthorized, forbidden, dbUnavailable, isAdminOrStaff, BLOOD_TYPES, ensureStockRows } from "@/lib/auth";
+import { sendEmail } from "@/lib/email";
 
 // Scoped: ADMIN/STAFF see all hospital requests; HOSPITAL sees only requests
 // they created (requestedBy = their user); DONOR has no access.
@@ -39,6 +40,13 @@ export async function POST(req: Request) {
         requestedById: id.role === "HOSPITAL" ? id.userId : null,
       },
     });
+    // Fire-and-forget email to all ADMIN/STAFF; never break the API.
+    const urgent = String(r.urgency).toUpperCase() === "URGENT";
+    prisma.user.findMany({ where: { role: { in: ["ADMIN", "STAFF"] }, active: true }, select: { email: true } })
+      .then((staff) => Promise.all(staff.map((u) => sendEmail(u.email,
+        urgent ? `🚨 URGENT blood request: ${r.bloodType} x${r.units} / Codsi DEGDEG ah` : `New hospital blood request: ${r.bloodType} x${r.units} / Codsi cusub`,
+        `<p>${urgent ? "<b>🚨 URGENT / DEGDEG:</b> " : ""}Hospital <b>${r.hospitalName}</b> requested <b>${r.units} unit(s)</b> of <b>${r.bloodType}</b> blood (urgency: ${r.urgency}).</p><p>Isbitaalka <b>${r.hospitalName}</b> wuxuu codsaday <b>${r.units} unit</b> oo dhiig <b>${r.bloodType}</b> ah (degdeg: ${r.urgency}).</p>`
+      )))).catch(() => {});
     return NextResponse.json({ request: r }, { status: 201 });
   } catch {
     return dbUnavailable();
