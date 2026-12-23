@@ -182,6 +182,8 @@ export default function App({ tab }: { tab: string }) {
   const stock = data.dash?.stock ?? [];
   const notifications: string[] = [];
   if (user && (user.role === "ADMIN" || user.role === "STAFF")) {
+    (data.requests ?? []).filter((r: any) => r.status === "PENDING" && String(r.urgency).toUpperCase() === "URGENT")
+      .forEach((r: any) => notifications.push(`🚨 ${t.notifUrgentRequest}: ${r.hospitalName} — ${r.bloodType} × ${r.units} ${t.units}`));
     stock.filter((x: any) => x.units <= 5).forEach((x: any) => notifications.push(`⚠️ ${t.notifLowStock}: ${x.bloodType} — ${x.units} ${t.units}`));
     const pending = (data.requests ?? []).filter((r: any) => r.status === "PENDING").length;
     if (pending) notifications.push(`🏥 ${pending} ${t.notifPendingRequests}`);
@@ -342,6 +344,18 @@ export default function App({ tab }: { tab: string }) {
                 <div className="card"><h3>{t.statUsers}</h3><div className="big">{stats.users ?? "…"}</div></div>
               )}
             </div>
+            {(user.role === "ADMIN" || user.role === "STAFF") && data.dash?.monthly && (
+              <div className="card" style={{ marginBottom: 16 }}>
+                <h3>🗓️ {t.reportTitle}</h3>
+                <div className="grid">
+                  <div><div className="big">{data.dash.monthly.newDonors}</div><small>{t.reportNewDonors}</small></div>
+                  <div><div className="big">{data.dash.monthly.appointments}</div><small>{t.reportAppointments}</small></div>
+                  <div><div className="big">{data.dash.monthly.completedDonations}</div><small>{t.reportCompleted}</small></div>
+                  <div><div className="big">{data.dash.monthly.fulfilledRequests}</div><small>{t.reportFulfilled}</small></div>
+                  <div><div className="big">{data.dash.monthly.stockTotal}</div><small>{t.reportStockTotal} ({t.units})</small></div>
+                </div>
+              </div>
+            )}
             <div className="grid" style={{ marginBottom: 16 }}>
               <div className="card">
                 <h3>📊 {t.chartStock}</h3>
@@ -405,9 +419,12 @@ export default function App({ tab }: { tab: string }) {
             <h2>{t.donorsTitle}</h2>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <input placeholder={t.searchDonors} value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 380 }} />
-              <select value={donorBlood} onChange={(e) => setDonorBlood(e.target.value)} style={{ maxWidth: 200 }} aria-label={t.filterBy}>
-                <option value="">{t.allBloodTypes}</option>{BLOOD_TYPES.map((b) => <option key={b}>{b}</option>)}
-              </select>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "10px 0" }} role="group" aria-label={t.filterBy}>
+              <button type="button" className={donorBlood === "" ? "small" : "ghost small"} onClick={() => setDonorBlood("")}>{t.all}</button>
+              {BLOOD_TYPES.map((b) => (
+                <button type="button" key={b} className={donorBlood === b ? "small" : "ghost small"} onClick={() => setDonorBlood(donorBlood === b ? "" : b)}>{b}</button>
+              ))}
             </div>
             <form className="row" onSubmit={(e) => { e.preventDefault(); submit("/api/donors", form, t.donorRegistered); }}>
               <input placeholder={t.fullName} required onChange={set("fullName")} />
