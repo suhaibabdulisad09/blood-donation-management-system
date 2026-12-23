@@ -11,7 +11,7 @@ export async function GET(req: Request) {
     const id = await verifyIdentity(req);
     if (!id) return unauthorized();
     const stock = await ensureStockRows();
-    let stats: any; let profile: any = null;
+    let stats: any; let profile: any = null; let monthly: any = null;
     if (id.role === "DONOR") {
       profile = await prisma.donor.findUnique({ where: { email: id.email } });
       const appointments = profile
@@ -31,8 +31,19 @@ export async function GET(req: Request) {
         prisma.user.count(),
       ]);
       stats = { donors, appointments, requests, users };
+      const now = new Date();
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      const [newDonors, monthAppointments, completedDonations, fulfilledRequests] = await Promise.all([
+        prisma.donor.count({ where: { createdAt: { gte: start, lt: end } } }),
+        prisma.appointment.count({ where: { date: { gte: start, lt: end } } }),
+        prisma.appointment.count({ where: { date: { gte: start, lt: end }, status: "COMPLETED" } }),
+        prisma.hospitalRequest.count({ where: { createdAt: { gte: start, lt: end }, status: "FULFILLED" } }),
+      ]);
+      monthly = { newDonors, appointments: monthAppointments, completedDonations, fulfilledRequests,
+        stockTotal: stock.reduce((sum: number, x: any) => sum + x.units, 0) };
     }
-    return NextResponse.json({ stock, stats, profile });
+    return NextResponse.json({ stock, stats, profile, monthly });
   } catch {
     return dbUnavailable();
   }
