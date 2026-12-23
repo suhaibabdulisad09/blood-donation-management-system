@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyIdentity, unauthorized, forbidden, dbUnavailable, isAdminOrStaff } from "@/lib/auth";
+import { sendEmail } from "@/lib/email";
 
 // Scoped: ADMIN/STAFF see all appointments; DONOR sees only their own
 // (donor record matched by login email); HOSPITAL has no access.
@@ -41,6 +42,13 @@ export async function POST(req: Request) {
       data: { donorId, date: new Date(body.date), time: body.time, notes: body.notes || null },
       include: { donor: true },
     });
+    // Fire-and-forget confirmation email to the donor; never break the API.
+    if (a.donor.email) {
+      sendEmail(a.donor.email,
+        "Appointment booked / Ballanta waa la qabsaday",
+        `<p>Hello ${a.donor.fullName},</p><p>Your blood donation appointment is booked for <b>${body.date}</b> at <b>${a.time}</b>.</p><p>Ballantaada dhiig-bixinta waa la qabsaday: <b>${body.date}</b>, <b>${a.time}</b>. Mahadsanid!</p>`
+      ).catch(() => {});
+    }
     return NextResponse.json({ appointment: { id: a.id, donorName: a.donor.fullName, date: body.date, time: a.time, status: a.status } }, { status: 201 });
   } catch (e: any) {
     if (e?.code === "P2003") return NextResponse.json({ error: "Donor not found" }, { status: 404 });
